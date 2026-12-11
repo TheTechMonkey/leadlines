@@ -19,7 +19,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
 
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 
 import com.techmonkey.leadlines.PendingRope;
 import com.techmonkey.leadlines.Rope;
@@ -44,7 +44,7 @@ public final class RopeRenderer {
     private RopeRenderer() {
     }
 
-    public static void render(LevelRenderContext context) {
+    public static void render(LevelSubmitContext context) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         if (level == null) {

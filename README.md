@@ -3,7 +3,7 @@
 Tie leads to any block, not just fences. String ropes, power lines and decorations between
 logs, walls, fences, stone, anything.
 
-Fabric mod for Minecraft 26.3. Needs Fabric API. Install on the server and every client.
+Fabric mod for Minecraft 26.4. Needs Fabric API. Install on the server and every client.
 
 ## How to use
 
