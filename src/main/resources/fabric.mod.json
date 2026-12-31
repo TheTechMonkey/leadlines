@@ -3,7 +3,7 @@
   "id": "leadlines",
   "version": "${version}",
   "name": "Lead Lines",
-  "description": "Tie leads to any block, not just fences, by right-clicking. String ropes, power lines and decorations between logs, walls, fences or anything else. No sneaking needed, so it works while flying in creative. Ropes are plain world data, not entities, so they don't show on minimaps or cost server time.",
+  "description": "Tie leads and chains to any block, not just fences. String ropes, chains, power lines and decorations between logs, walls, fences or anything else. Ropes are plain world data, not entities, so they don't show on minimaps or cost server time.",
   "authors": [
     "TechMonkey"
   ],

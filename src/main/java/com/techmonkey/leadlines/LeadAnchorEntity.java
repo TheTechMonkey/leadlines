@@ -108,7 +108,7 @@ public class LeadAnchorEntity extends Entity implements Leashable {
         }
 
         if (otherEnd != null) {
-            Ropes.addRope(level, new Rope(ropeEnd(), otherEnd, slack));
+            Ropes.addRope(level, new Rope(ropeEnd(), otherEnd, slack, Items.LEAD));
             leashData = null;
             if (holder instanceof LeashFenceKnotEntity fenceKnot) {
                 removeKnotIfUnused(fenceKnot);

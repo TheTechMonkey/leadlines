@@ -9,14 +9,19 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -36,8 +41,24 @@ public final class Ropes {
     /** Knot size, matching the vanilla lead knot (6 x 8 x 6 pixels). */
     private static final double KNOT_HALF_WIDTH = 0.1875;
     private static final double KNOT_HALF_HEIGHT = 0.25;
+    private static final TagKey<Item> CHAINS = TagKey.create(Registries.ITEM, Identifier.withDefaultNamespace("chains"));
+    private static final SoundEvent CHAIN_TIED = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.chain.place"));
+    private static final SoundEvent CHAIN_UNTIED = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.chain.break"));
 
     private Ropes() {
+    }
+
+    /** Any vanilla chain: iron, or copper at any stage, waxed or not. */
+    public static boolean isChain(ItemStack stack) {
+        return stack.is(CHAINS);
+    }
+
+    private static SoundEvent tiedSound(Item item) {
+        return item == Items.LEAD ? SoundEvents.LEAD_TIED : CHAIN_TIED;
+    }
+
+    private static SoundEvent untiedSound(Item item) {
+        return item == Items.LEAD ? SoundEvents.LEAD_UNTIED : CHAIN_UNTIED;
     }
 
     // ----- Lookups (server and client) ---------------------------------------------------
@@ -119,10 +140,10 @@ public final class Ropes {
         }
     }
 
-    /** Starts stringing a rope from {@code from}. The lead is only used up once the rope is tied. */
-    public static void startRope(Player player, ServerLevel level, RopeEnd from) {
-        player.setAttached(LeadLines.PENDING_ROPE, new PendingRope(from, level.dimension()));
-        playSound(level, from.point(), SoundEvents.LEAD_TIED, 1.0F);
+    /** Starts stringing a rope or chain from {@code from}. The item is only used up once it is tied. */
+    public static void startRope(Player player, ServerLevel level, RopeEnd from, Item item) {
+        player.setAttached(LeadLines.PENDING_ROPE, new PendingRope(from, level.dimension(), item));
+        playSound(level, from.point(), tiedSound(item), 1.0F);
         level.gameEvent(GameEvent.BLOCK_ATTACH, from.block(), GameEvent.Context.of(player));
     }
 
@@ -133,10 +154,11 @@ public final class Ropes {
     /** Ties the rope the player is holding to {@code to}. */
     public static void finishRope(Player player, ServerLevel level, PendingRope pending, RopeEnd to) {
         RopeEnd from = pending.from();
+        Item item = pending.item();
         if (from.samePoint(to)) {
             // Clicked the knot it started from: put it down.
             cancelRope(player);
-            playSound(level, to.point(), SoundEvents.LEAD_UNTIED, 1.0F);
+            playSound(level, to.point(), untiedSound(item), 1.0F);
             return;
         }
         if (from.point().distanceTo(to.point()) > MAX_LENGTH) {
@@ -147,28 +169,28 @@ public final class Ropes {
             cancelRope(player);
             return;
         }
-        if (!player.hasInfiniteMaterials() && !useOneLead(player)) {
-            player.sendOverlayMessage(Component.translatable("message.leadlines.need_lead"));
+        if (!player.hasInfiniteMaterials() && !useOne(player, item)) {
+            player.sendOverlayMessage(Component.translatable("message.leadlines.need_item", new ItemStack(item).getHoverName()));
             cancelRope(player);
             return;
         }
-        addRope(level, new Rope(from, to, DEFAULT_SLACK));
+        addRope(level, new Rope(from, to, DEFAULT_SLACK, item));
         cancelRope(player);
-        playSound(level, to.point(), SoundEvents.LEAD_TIED, 1.0F);
+        playSound(level, to.point(), tiedSound(item), 1.0F);
         level.gameEvent(GameEvent.BLOCK_ATTACH, to.block(), GameEvent.Context.of(player));
     }
 
-    /** Uses one lead from the player's hands or inventory. */
-    private static boolean useOneLead(Player player) {
+    /** Uses one of the item from the player's hands or inventory. */
+    private static boolean useOne(Player player, Item item) {
         for (ItemStack hand : List.of(player.getMainHandItem(), player.getOffhandItem())) {
-            if (hand.is(Items.LEAD)) {
+            if (hand.is(item)) {
                 hand.shrink(1);
                 return true;
             }
         }
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (inventory.getItem(slot).is(Items.LEAD)) {
+            if (inventory.getItem(slot).is(item)) {
                 inventory.removeItem(slot, 1);
                 return true;
             }
@@ -176,23 +198,27 @@ public final class Ropes {
         return false;
     }
 
-    /** Cuts every rope at a knot. Their leads drop at the knot unless {@code dropLeads} is false. */
-    public static void cutKnot(ServerLevel level, RopeEnd knot, boolean dropLeads) {
+    /** Cuts every rope at a knot. Their leads and chains drop at the knot unless {@code dropItems} is false. */
+    public static void cutKnot(ServerLevel level, RopeEnd knot, boolean dropItems) {
         Vec3 point = knot.point();
-        int ropeCount = network(level).ropesAt(point).size();
-        if (ropeCount > 0) {
+        List<Rope> cut = network(level).ropesAt(point);
+        Item soundItem = cut.isEmpty() ? null : cut.getLast().item();
+        if (!cut.isEmpty()) {
             setNetwork(level, network(level).without(rope -> rope.touches(point)));
-            if (dropLeads) {
-                dropLeads(level, point, ropeCount);
+            if (dropItems) {
+                Map<Item, Integer> counts = new LinkedHashMap<>();
+                cut.forEach(rope -> counts.merge(rope.item(), 1, Integer::sum));
+                counts.forEach((item, count) -> drop(level, point, item, count));
             }
         }
         for (Player player : level.players()) {
             PendingRope pending = pending(player);
             if (pending != null && pending.from().samePoint(knot)) {
+                soundItem = soundItem == null ? pending.item() : soundItem;
                 cancelRope(player);
             }
         }
-        playSound(level, point, SoundEvents.LEAD_UNTIED, 1.0F);
+        playSound(level, point, untiedSound(soundItem == null ? Items.LEAD : soundItem), 1.0F);
     }
 
     /** Stick on a knot: steps how much its ropes sag (tight, slight, medium, loose, very loose). */
@@ -207,13 +233,13 @@ public final class Ropes {
             network = network.replace(rope, rope.withSlack(next));
         }
         setNetwork(level, network);
-        playSound(level, knot.point(), SoundEvents.LEAD_TIED, 0.8F + 0.1F * next);
+        playSound(level, knot.point(), tiedSound(ropes.getFirst().item()), 0.8F + 0.1F * next);
         player.sendOverlayMessage(Component.translatable("message.leadlines.slack." + next));
     }
 
     /**
      * Empty hand on a knot: unties the newest rope there and puts it back in your hand, still
-     * tied at its other end, so you can move it. Gives the lead back until it's tied again.
+     * tied at its other end, so you can move it. Gives the item back until it's tied again.
      */
     public static boolean pickUp(Player player, ServerLevel level, RopeEnd knot) {
         List<Rope> ropes = network(level).ropesAt(knot.point());
@@ -224,17 +250,17 @@ public final class Ropes {
         RopeEnd otherEnd = rope.otherEnd(knot.point());
         setNetwork(level, network(level).without(existing -> existing == rope));
         if (!player.hasInfiniteMaterials()) {
-            giveLead(player, level);
+            give(player, level, rope.item());
         }
-        player.setAttached(LeadLines.PENDING_ROPE, new PendingRope(otherEnd, level.dimension()));
-        playSound(level, knot.point(), SoundEvents.LEAD_UNTIED, 1.0F);
+        player.setAttached(LeadLines.PENDING_ROPE, new PendingRope(otherEnd, level.dimension(), rope.item()));
+        playSound(level, knot.point(), untiedSound(rope.item()), 1.0F);
         return true;
     }
 
-    private static void giveLead(Player player, ServerLevel level) {
-        ItemStack lead = new ItemStack(Items.LEAD);
-        if (!player.getInventory().add(lead)) {
-            player.spawnAtLocation(level, lead);
+    private static void give(Player player, ServerLevel level, Item item) {
+        ItemStack stack = new ItemStack(item);
+        if (!player.getInventory().add(stack)) {
+            player.spawnAtLocation(level, stack);
         }
     }
 
@@ -265,16 +291,16 @@ public final class Ropes {
                 cancelRope(player);
             } else if (player.position().distanceTo(pending.from().point()) > MAX_LENGTH) {
                 cancelRope(player);
-                playSound(level, pending.from().point(), SoundEvents.LEAD_BREAK, 1.0F);
+                playSound(level, pending.from().point(), pending.item() == Items.LEAD ? SoundEvents.LEAD_BREAK : CHAIN_UNTIED, 1.0F);
                 player.sendOverlayMessage(Component.translatable("message.leadlines.too_far"));
             }
         }
     }
 
-    private static void dropLeads(ServerLevel level, Vec3 point, int count) {
-        ItemEntity item = new ItemEntity(level, point.x, point.y, point.z, new ItemStack(Items.LEAD, count));
-        item.setDefaultPickUpDelay();
-        level.addFreshEntity(item);
+    private static void drop(ServerLevel level, Vec3 point, Item item, int count) {
+        ItemEntity dropped = new ItemEntity(level, point.x, point.y, point.z, new ItemStack(item, count));
+        dropped.setDefaultPickUpDelay();
+        level.addFreshEntity(dropped);
     }
 
     private static void playSound(ServerLevel level, Vec3 point, SoundEvent sound, float pitch) {

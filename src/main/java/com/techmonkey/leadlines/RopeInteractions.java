@@ -17,9 +17,11 @@ import net.minecraft.world.phys.BlockHitResult;
  * Clicks. These run on both the client and the server; the client only decides whether the
  * click is ours (so the right thing happens on screen), the server makes the change.
  *
- * <p>Right-click, no sneaking:
+ * <p>Right-click (sneaking is only needed to start a chain on a block, because a plain click
+ * places the chain as a block):
  * <ul>
  *   <li>Lead in hand: start a rope at the spot you clicked (or at a knot).</li>
+ *   <li>Chain in hand: the same, but sneak unless you are clicking a knot.</li>
  *   <li>Holding a rope: tie it to the spot or knot you click.</li>
  *   <li>Stick on a knot: change how much its ropes sag.</li>
  *   <li>Shears on a knot: cut its ropes.</li>
@@ -81,9 +83,9 @@ public final class RopeInteractions {
                 }
                 return InteractionResult.SUCCESS;
             }
-            if (held.is(Items.LEAD)) {
+            if (held.is(Items.LEAD) || Ropes.isChain(held)) {
                 if (level instanceof ServerLevel serverLevel) {
-                    Ropes.startRope(player, serverLevel, knot);
+                    Ropes.startRope(player, serverLevel, knot, held.getItem());
                 }
                 return InteractionResult.SUCCESS;
             }
@@ -101,7 +103,13 @@ public final class RopeInteractions {
                 return InteractionResult.PASS; // Vanilla ties the animals to a fence knot.
             }
             if (level instanceof ServerLevel serverLevel) {
-                Ropes.startRope(player, serverLevel, target);
+                Ropes.startRope(player, serverLevel, target, held.getItem());
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (Ropes.isChain(held) && player.isSecondaryUseActive()) {
+            if (level instanceof ServerLevel serverLevel) {
+                Ropes.startRope(player, serverLevel, target, held.getItem());
             }
             return InteractionResult.SUCCESS;
         }

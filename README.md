@@ -1,6 +1,6 @@
 # Lead Lines
 
-Tie leads to any block, not just fences. String ropes, power lines and decorations between
+Tie leads and chains to any block, not just fences. String ropes, chains, power lines and decorations between
 logs, walls, fences, stone, anything.
 
 Fabric mod for Minecraft 26.4. Needs Fabric API. Install on the server and every client.
@@ -12,6 +12,16 @@ Fabric mod for Minecraft 26.4. Needs Fabric API. Install on the server and every
 2. **Right-click another block** (or another knot) to tie the other end there. The lead is used
    up when the rope is tied. Click the knot you started from to put the rope down instead.
 
+### Chains
+
+Iron chains and every copper chain (all stages, waxed or not) work the same way, except that you
+**sneak + right-click** a block to start one, because a plain right-click places the chain as a
+block. After that no sneaking is needed: right-click the second block to tie it, or right-click an
+existing knot with a chain to run one from there. Each hanging chain uses one chain item, and you
+get the same kind back.
+
+### Knots
+
 - On a fence, the knot snaps to the center of the post and wraps around it, wherever on the
   fence you click.
 - Right-click a knot with a lead to run another rope from it.
@@ -19,9 +29,9 @@ Fabric mod for Minecraft 26.4. Needs Fabric API. Install on the server and every
   tied at its other end, so you can move it.
 - Right-click a knot with a **stick** to change how much its ropes sag: pulled tight, slight,
   medium (the default), loose, very loose.
-- **Punch** a knot or use **shears** on it to cut its ropes. The leads drop (not when punching
+- **Punch** a knot or use **shears** on it to cut its ropes. The leads and chains drop (not when punching
   in creative).
-- Breaking the block a knot is on drops its leads.
+- Breaking the block a knot is on drops its leads and chains.
 - Ropes can be up to 50 blocks long. Walking farther than that while stringing one drops it.
 - Animals on leads are vanilla: tie them to fence posts as usual.
 
